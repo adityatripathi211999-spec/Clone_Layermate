@@ -158,6 +158,39 @@
       </div>
 
       <div class="settings-card">
+        <h3>AI provider</h3>
+        <label class="row">
+          <span>Provider</span>
+          <select id="setLlmProvider">
+            <option value="local">Local (offline keyword parser)</option>
+            <option value="claude">Anthropic Claude</option>
+            <option value="openai">OpenAI GPT</option>
+          </select>
+        </label>
+        <label class="row col" id="rowLlmKey">
+          <span>API key</span>
+          <input id="setLlmKey" type="password" autocomplete="off" placeholder="sk-… or your key" />
+        </label>
+        <label class="row col" id="rowLlmModel">
+          <span>Model (optional)</span>
+          <input id="setLlmModel" type="text" placeholder="claude-sonnet-4-5 / gpt-4o-mini" />
+        </label>
+        <label class="row" id="rowLlmTemp">
+          <span>Temperature</span>
+          <input id="setLlmTemp" type="number" min="0" max="1" step="0.05" value="0.4" />
+        </label>
+        <div class="row right">
+          <button class="ghost-btn" id="setLlmClearKey" type="button">Clear key</button>
+          <button class="primary-btn" id="setLlmSave" type="button">Save AI settings</button>
+        </div>
+        <div class="hint" id="llmHint">
+          Local mode is the default and runs entirely offline. To use Claude or OpenAI you must
+          add the provider's domain to <code>manifest.json → networkAccess.allowedDomains</code>.
+          Your key is stored only in <code>figma.clientStorage</code>; it never leaves the plugin.
+        </div>
+      </div>
+
+      <div class="settings-card">
         <h3>Workspace</h3>
         <label class="row">
           <span>Share generated artifacts with workspace</span>

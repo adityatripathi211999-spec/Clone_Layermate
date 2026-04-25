@@ -1,17 +1,27 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Layermate / src/variants.ts
-// Bulk variant generation. Two paths:
-//   1. With a seed selection: clone the seed N times and apply structured
-//      mutations (radius / color / density / weight) so variants stay related.
-//   2. Without a seed: generate N descriptor-shaped variants from primitives.
-// Variants are arranged side-by-side under a parent frame for easy compare.
+// Bulk variant generation as a real ComponentSetNode.
+//
+// Two paths:
+//   1. With a seed selection: clone the seed N times into N COMPONENTS, apply
+//      structured mutations (radius / color / density / weight) so the variants
+//      remain visually related, then combine into a ComponentSetNode under a
+//      "Variant" property.
+//   2. Without a seed: build N descriptor-shaped variants from primitives
+//      (button / kpi / pricing card) and combine the same way.
+//
+// The result is a first-class component set with variant property controls in
+// the Figma right panel — devs and designers can swap variants directly.
+// If combineAsVariants throws (rare), we fall back to a side-by-side FrameNode
+// so the user always gets a visible result.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { DesignContext } from "./models";
 import { applyNamingStyle } from "./naming";
 import {
   buildButton, buildCard, buildKpiCard,
-  makeFrame, makeText, pickPalette, pickSpacing,
+  hexToRgb, makeFrame, makeText,
+  pickPalette, pickRadius, pickSpacing, solid,
 } from "./artifacts";
 
 export interface VariantOptions {
@@ -19,40 +29,101 @@ export interface VariantOptions {
   count: number;
   descriptor?: string;        // free-form: "pricing card", "modal", etc.
   seed?: SceneNode;
+  /** Optional explicit variant property name, e.g. "Plan" or "Tone". Defaults to "Variant". */
+  propertyName?: string;
+  /** Optional explicit list of variant value labels, one per variant. */
+  valueLabels?: string[];
 }
 
-export async function generateVariants(opts: VariantOptions): Promise<FrameNode> {
+export type VariantSetResult = ComponentSetNode | FrameNode;
+
+export async function generateVariants(opts: VariantOptions): Promise<VariantSetResult> {
   const ctx = opts.ctx;
   const p = pickPalette(ctx);
-  const wrap = makeFrame({
-    name: applyNamingStyle(`Variants${opts.descriptor ? ": " + opts.descriptor : ""}`, ctx.namingStyle),
-    layout: "HORIZONTAL", gap: pickSpacing(ctx, 16), padding: pickSpacing(ctx, 24),
-    primarySizing: "AUTO", counterSizing: "AUTO",
-    fill: ctx.isDark ? p.bg : "#fafafa", stroke: p.border, radius: 12,
-  });
+  const count = Math.max(1, Math.min(64, opts.count | 0));
+  const descriptor = (opts.descriptor ?? "").trim();
+  const lowered = descriptor.toLowerCase();
 
-  for (let i = 0; i < opts.count; i++) {
-    let node: SceneNode;
+  const propertyName = opts.propertyName?.trim() || inferPropertyName(lowered);
+  const labels = (opts.valueLabels && opts.valueLabels.length >= count)
+    ? opts.valueLabels.slice(0, count)
+    : inferValueLabels(lowered, count);
+
+  const setName = applyNamingStyle(
+    descriptor ? `${descriptor} variants` : "Variants",
+    ctx.namingStyle,
+  );
+
+  const components: ComponentNode[] = [];
+  const parent = figma.currentPage;
+
+  for (let i = 0; i < count; i++) {
+    let inner: SceneNode;
     if (opts.seed) {
       const cloned = opts.seed.clone() as SceneNode;
-      cloned.name = applyNamingStyle(`${opts.seed.name} – v${i + 1}`, ctx.namingStyle);
+      cloned.name = applyNamingStyle("content", ctx.namingStyle);
       mutateVariant(cloned, i, ctx);
-      node = cloned;
+      inner = cloned;
     } else {
-      node = await buildDescriptorVariant(opts.descriptor ?? "card", i, ctx);
+      inner = await buildDescriptorVariant(descriptor || "card", i, ctx);
     }
-    const cell = makeFrame({
-      name: applyNamingStyle(`Variant ${i + 1}`, ctx.namingStyle),
-      layout: "VERTICAL", gap: 8, padding: pickSpacing(ctx, 8),
-      primarySizing: "AUTO", counterSizing: "AUTO",
-      fill: "none",
+
+    const comp = figma.createComponent();
+    comp.name = `${propertyName}=${labels[i]}`;
+    comp.layoutMode = "VERTICAL";
+    comp.primaryAxisSizingMode = "AUTO";
+    comp.counterAxisSizingMode = "AUTO";
+    comp.itemSpacing = 8;
+    comp.paddingTop = comp.paddingBottom = pickSpacing(ctx, 12);
+    comp.paddingLeft = comp.paddingRight = pickSpacing(ctx, 12);
+    comp.fills = [];
+    comp.cornerRadius = pickRadius(ctx, 8);
+
+    // Tiny caption above each variant for legibility in the preview view.
+    const caption = await makeText(`v${i + 1} · ${labels[i]}`, {
+      family: "Inter", weight: "Semibold", size: 11, color: p.muted,
     });
-    cell.appendChild(await label(`v${i + 1}`, ctx));
-    cell.appendChild(node);
-    wrap.appendChild(cell);
+    caption.name = applyNamingStyle("caption", ctx.namingStyle);
+    comp.appendChild(caption);
+    comp.appendChild(inner);
+
+    parent.appendChild(comp);
+    components.push(comp);
   }
-  return wrap;
+
+  let result: VariantSetResult;
+  try {
+    const set = figma.combineAsVariants(components, parent);
+    set.name = setName;
+    set.layoutMode = "HORIZONTAL";
+    set.primaryAxisSizingMode = "AUTO";
+    set.counterAxisSizingMode = "AUTO";
+    set.itemSpacing = pickSpacing(ctx, 16);
+    set.paddingTop = set.paddingBottom = pickSpacing(ctx, 24);
+    set.paddingLeft = set.paddingRight = pickSpacing(ctx, 24);
+    set.fills = [solid(ctx.isDark ? p.bg : "#fafafa")];
+    set.strokes = [solid(p.border)];
+    set.strokeWeight = 1;
+    set.cornerRadius = 12;
+    try {
+      set.description = `${descriptor || "Components"} — ${count} variants generated by Layermate (property: ${propertyName}).`;
+    } catch { /* description unavailable in some plugin contexts */ }
+    result = set;
+  } catch {
+    const wrap = makeFrame({
+      name: setName,
+      layout: "HORIZONTAL", gap: pickSpacing(ctx, 16), padding: pickSpacing(ctx, 24),
+      primarySizing: "AUTO", counterSizing: "AUTO",
+      fill: ctx.isDark ? p.bg : "#fafafa", stroke: p.border, radius: 12,
+    });
+    for (const c of components) wrap.appendChild(c);
+    result = wrap;
+  }
+
+  return result;
 }
+
+// ─── descriptor → primitive ───────────────────────────────────────────────
 
 async function buildDescriptorVariant(descriptor: string, idx: number, ctx: DesignContext): Promise<SceneNode> {
   const lo = descriptor.toLowerCase();
@@ -60,8 +131,15 @@ async function buildDescriptorVariant(descriptor: string, idx: number, ctx: Desi
     const kinds: Array<"primary" | "secondary" | "ghost"> = ["primary", "secondary", "ghost"];
     return buildButton(["Continue", "Get started", "Try free", "Sign up", "Buy now", "Learn more"][idx % 6], ctx, kinds[idx % 3]);
   }
-  if (/(kpi|metric)/.test(lo)) {
-    const kpis = [["MRR", "$48,210", "+8.4%"], ["Active users", "12,840", "+2.1%"], ["Churn", "1.7%", "-0.3%"], ["NPS", "62", "+4"], ["Sign-ups / day", "210", "+12%"], ["Trial → paid", "18%", "+1.4pp"]];
+  if (/(kpi|metric|stat)/.test(lo)) {
+    const kpis = [
+      ["MRR", "$48,210", "+8.4%"],
+      ["Active users", "12,840", "+2.1%"],
+      ["Churn", "1.7%", "-0.3%"],
+      ["NPS", "62", "+4"],
+      ["Sign-ups / day", "210", "+12%"],
+      ["Trial → paid", "18%", "+1.4pp"],
+    ];
     const k = kpis[idx % kpis.length];
     return buildKpiCard(k[0], k[1], k[2], ctx);
   }
@@ -82,10 +160,50 @@ async function buildDescriptorVariant(descriptor: string, idx: number, ctx: Desi
   });
 }
 
-async function label(text: string, ctx: DesignContext): Promise<TextNode> {
-  const p = pickPalette(ctx);
-  return makeText(text, { family: "Inter", weight: "Semibold", size: 11, color: p.muted });
+// ─── property + value naming ──────────────────────────────────────────────
+
+function inferPropertyName(loweredDescriptor: string): string {
+  if (!loweredDescriptor) return "Variant";
+  if (/button/.test(loweredDescriptor)) return "Style";
+  if (/(kpi|metric|stat)/.test(loweredDescriptor)) return "Metric";
+  if (/(price|pricing|plan|tier)/.test(loweredDescriptor)) return "Tier";
+  if (/(modal|dialog|popover|toast|alert)/.test(loweredDescriptor)) return "Tone";
+  if (/(card|tile|item)/.test(loweredDescriptor)) return "Variant";
+  return "Variant";
 }
+
+function inferValueLabels(loweredDescriptor: string, count: number): string[] {
+  if (/button/.test(loweredDescriptor)) {
+    return cycle(["primary", "secondary", "ghost", "danger", "success", "outline"], count);
+  }
+  if (/(price|pricing|plan|tier)/.test(loweredDescriptor)) {
+    return cycle(["starter", "standard", "pro", "team", "business", "enterprise"], count);
+  }
+  if (/(kpi|metric|stat)/.test(loweredDescriptor)) {
+    return cycle(["mrr", "active-users", "churn", "nps", "signups", "trial-to-paid"], count);
+  }
+  if (/(modal|dialog|toast|alert)/.test(loweredDescriptor)) {
+    return cycle(["info", "success", "warning", "danger", "neutral", "promo"], count);
+  }
+  // Generic: numeric labels keep variant property values stable and ordered.
+  return Array.from({ length: count }, (_, i) => `v${i + 1}`);
+}
+
+function cycle<T>(items: T[], count: number): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < count; i++) out.push(items[i % items.length]);
+  // Variant property values must be unique within a property. If we wrap
+  // around, suffix the duplicates with -2, -3, etc.
+  const seen = new Map<string, number>();
+  return out.map((v) => {
+    const key = String(v);
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return (n === 1 ? key : `${key}-${n}`) as unknown as T;
+  });
+}
+
+// ─── seed mutations ───────────────────────────────────────────────────────
 
 function mutateVariant(node: SceneNode, idx: number, ctx: DesignContext): void {
   const p = pickPalette(ctx);
@@ -106,9 +224,4 @@ function mutateVariant(node: SceneNode, idx: number, ctx: DesignContext): void {
     });
     try { (node as any).fills = next; } catch { /* read-only */ }
   }
-}
-
-function hexToRgb(hex: string): RGB {
-  const h = hex.replace("#", "");
-  return { r: parseInt(h.slice(0, 2), 16) / 255, g: parseInt(h.slice(2, 4), 16) / 255, b: parseInt(h.slice(4, 6), 16) / 255 };
 }

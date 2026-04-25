@@ -8,7 +8,7 @@ import {
   AccountMeta, ArtifactRef, ChatMessage, CodeToUiMessage, DesignContext, PromptMode,
   Settings, UiToCodeMessage,
 } from "./src/models";
-import { Store } from "./src/state";
+import { Store, redactSettings } from "./src/state";
 import { PLANS, canConsume, emptyUsage, rolloverIfNeeded } from "./src/plans";
 import { TEMPLATES, templateById } from "./src/templates";
 import { analyzeNodes, defaultLightContext } from "./src/analysis";
@@ -62,7 +62,7 @@ function openUi(initialTab: string) {
   figma.on("selectionchange", broadcastSelection);
   figma.on("currentpagechange", broadcastSelection);
   // Push the boot payload (UI signals when ready).
-  setTimeout(() => post({ type: "settings:state", settings: store.state.settings, account: account(), usage: store.state.usage, plan: PLANS[store.state.plan] }), 0);
+  setTimeout(() => post({ type: "settings:state", settings: redactSettings(store.state.settings), account: account(), usage: store.state.usage, plan: PLANS[store.state.plan] }), 0);
   // Suggest initial tab through the boot envelope; UI selects accordingly.
   (initialTab); // tab handling lives in UI defaults; reserved for future routing
 }
@@ -74,7 +74,7 @@ async function onMessage(msg: UiToCodeMessage): Promise<void> {
   switch (msg.type) {
     case "ready": {
       booted = true;
-      post({ type: "boot", account: account(), plan: PLANS[store.state.plan], usage: rolloverIfNeeded(store.state.usage), settings: store.state.settings });
+      post({ type: "boot", account: account(), plan: PLANS[store.state.plan], usage: rolloverIfNeeded(store.state.usage), settings: redactSettings(store.state.settings) });
       post({ type: "template:list", templates: TEMPLATES, favorites: store.state.favorites, recents: store.state.recents });
       post({ type: "chat:replace", messages: store.state.history });
       broadcastSelection();
@@ -93,10 +93,16 @@ async function onMessage(msg: UiToCodeMessage): Promise<void> {
     case "selection:request":   return broadcastSelection();
     case "template:list":       { post({ type: "template:list", templates: TEMPLATES, favorites: store.state.favorites, recents: store.state.recents }); return; }
     case "template:favorite":   { await store.setFavorite(msg.id, msg.favorite); post({ type: "template:list", templates: TEMPLATES, favorites: store.state.favorites, recents: store.state.recents }); return; }
-    case "settings:get":        { post({ type: "settings:state", settings: store.state.settings, account: account(), usage: store.state.usage, plan: PLANS[store.state.plan] }); return; }
+    case "settings:get":        { post({ type: "settings:state", settings: redactSettings(store.state.settings), account: account(), usage: store.state.usage, plan: PLANS[store.state.plan] }); return; }
     case "settings:set":        {
-      const settings = await store.saveSettings(msg.patch);
-      post({ type: "settings:state", settings, account: account(), usage: store.state.usage, plan: PLANS[store.state.plan] });
+      // Treat a redacted/empty key value from the UI as "no change" so the
+      // user can re-save unrelated settings without re-typing their API key.
+      const patch = { ...msg.patch };
+      if (typeof patch.llmApiKey === "string" && /^•+/.test(patch.llmApiKey)) {
+        delete patch.llmApiKey;
+      }
+      const settings = await store.saveSettings(patch);
+      post({ type: "settings:state", settings: redactSettings(settings), account: account(), usage: store.state.usage, plan: PLANS[store.state.plan] });
       post({ type: "toast", level: "success", text: "Settings saved." });
       return;
     }
@@ -174,6 +180,12 @@ async function runChat(text: string, mode: PromptMode | undefined, templateId: s
       defaultPlatform: store.state.settings.defaultPlatform,
       styleMatch: store.state.settings.styleMatchByDefault,
       rawPayload: trimmed,
+      llm: {
+        providerId: store.state.settings.llmProvider,
+        apiKey: store.state.settings.llmApiKey,
+        model: store.state.settings.llmModel,
+        temperature: store.state.settings.llmTemperature,
+      },
     });
     if (inFlight?.cancelled) {
       await store.patchMessage(pending.id, { text: "Cancelled.", status: "warn" });

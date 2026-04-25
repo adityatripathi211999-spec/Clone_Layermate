@@ -29,7 +29,24 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: false,
   language: "en",
   shareWithWorkspace: false,
+  llmProvider: "local",
+  llmApiKey: undefined,
+  llmModel: undefined,
+  llmTemperature: 0.4,
 };
+
+/**
+ * Mask the API key when surfacing settings to the UI. We only ever send a
+ * boolean ("is configured?") + a redacted preview, never the raw key. The raw
+ * key stays in figma.clientStorage and is only re-read by the sandbox at call
+ * time.
+ */
+export function redactSettings(s: Settings): Settings {
+  if (!s.llmApiKey) return { ...s, llmApiKey: undefined };
+  const k = s.llmApiKey;
+  const tail = k.length > 6 ? k.slice(-4) : "";
+  return { ...s, llmApiKey: `••••••${tail}` };
+}
 
 export interface AppState {
   history: ChatMessage[];
