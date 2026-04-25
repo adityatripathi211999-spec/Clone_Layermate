@@ -500,6 +500,43 @@
     els.setReduceMotion.addEventListener("change", () => persist({ reduceMotion: els.setReduceMotion.checked }));
     els.setShare.addEventListener("change", () => persist({ shareWithWorkspace: els.setShare.checked }));
     els.setQuota.addEventListener("change", () => persist({ enableQuota: els.setQuota.checked }));
+
+    // ── LLM provider settings: explicit Save so we don't fire a roundtrip
+    // on every keystroke of the API key field.
+    els.setLlmProvider.addEventListener("change", () => {
+      reflectLlmRows();
+      persist({ llmProvider: els.setLlmProvider.value });
+    });
+    els.setLlmSave.addEventListener("click", () => {
+      const patch = {
+        llmProvider: els.setLlmProvider.value,
+        llmModel: (els.setLlmModel.value || "").trim() || undefined,
+        llmTemperature: clamp01(parseFloat(els.setLlmTemp.value)),
+      };
+      // Only send the key if the user actually typed a new one (the displayed
+      // value is masked by the sandbox after first save).
+      const typed = (els.setLlmKey.value || "").trim();
+      if (typed && !/^•+/.test(typed)) patch.llmApiKey = typed;
+      persist(patch);
+    });
+    els.setLlmClearKey.addEventListener("click", () => {
+      els.setLlmKey.value = "";
+      persist({ llmApiKey: "" });
+    });
+  }
+  function reflectLlmRows() {
+    const isLocal = els.setLlmProvider.value === "local";
+    [els.rowLlmKey, els.rowLlmModel, els.rowLlmTemp].forEach((row) => {
+      if (!row) return;
+      row.style.opacity = isLocal ? "0.5" : "1";
+      row.style.pointerEvents = isLocal ? "none" : "auto";
+    });
+    if (els.setLlmSave) els.setLlmSave.disabled = isLocal;
+    if (els.setLlmClearKey) els.setLlmClearKey.disabled = isLocal;
+  }
+  function clamp01(n) {
+    if (Number.isNaN(n) || n == null) return 0.4;
+    return Math.max(0, Math.min(1, n));
   }
   function renderSettings() {
     if (!state.settings || !state.account || !state.plan) return;
@@ -518,6 +555,18 @@
     els.setReduceMotion.checked = state.settings.reduceMotion;
     els.setShare.checked      = state.settings.shareWithWorkspace;
     els.setQuota.checked      = state.settings.enableQuota;
+
+    // LLM provider section
+    if (els.setLlmProvider) {
+      els.setLlmProvider.value = state.settings.llmProvider || "local";
+      els.setLlmKey.value      = state.settings.llmApiKey || "";
+      els.setLlmKey.placeholder = state.settings.llmApiKey
+        ? "Saved — leave blank to keep current"
+        : (els.setLlmProvider.value === "claude" ? "sk-ant-…" : els.setLlmProvider.value === "openai" ? "sk-…" : "your key");
+      els.setLlmModel.value    = state.settings.llmModel || "";
+      els.setLlmTemp.value     = state.settings.llmTemperature != null ? state.settings.llmTemperature : 0.4;
+      reflectLlmRows();
+    }
 
     els.useMessages.textContent  = String(state.usage.messagesUsed || 0);
     els.useArtifacts.textContent = String(state.usage.artifactsCreated || 0);
