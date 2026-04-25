@@ -210,4 +210,9 @@ export interface Settings {
   reduceMotion: boolean;
   language: string;
   shareWithWorkspace: boolean;
+  // ── LLM provider settings ──
+  llmProvider: "local" | "claude" | "openai";
+  llmApiKey?: string;          // stored in figma.clientStorage; never sent to UI in plaintext after save
+  llmModel?: string;           // optional model override (e.g. "claude-sonnet-4-5", "gpt-4o-mini")
+  llmTemperature?: number;     // 0–1
 }

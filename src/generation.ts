@@ -22,6 +22,7 @@ import { bbox } from "./traversal";
 import { applyNaturalLanguageEdit } from "./edits";
 import { analyzeNodes, defaultLightContext } from "./analysis";
 import { clampFlowScreens, clampVariantCount, PlanDefinition } from "./plans";
+import { LLMConfig, LLMPlan, LLMProviderId, makePlan } from "./llm";
 
 export interface GenerateInput {
   prompt: string;
@@ -33,6 +34,7 @@ export interface GenerateInput {
   defaultPlatform: "mobile" | "desktop";
   styleMatch: boolean;
   rawPayload?: string; // PRD / notes when applicable
+  llm?: LLMConfig;     // optional LLM config; falls back to local parser if absent
 }
 
 export interface GenerateOutput {
