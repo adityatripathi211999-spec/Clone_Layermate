@@ -1,0 +1,19 @@
+{
+  "name": "layermate",
+  "version": "0.1.0",
+  "description": "Layermate — an AI design partner that lives inside Figma. Chat-first, context-aware, editable-by-default.",
+  "main": "dist/code.js",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "esbuild code.ts --bundle --target=es2017 --platform=browser --format=iife --outfile=dist/code.js",
+    "watch": "esbuild code.ts --bundle --target=es2017 --platform=browser --format=iife --outfile=dist/code.js --watch",
+    "lint": "echo 'No lint configured.'",
+    "test": "echo 'No tests configured.'"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.100.0",
+    "esbuild": "^0.20.0",
+    "typescript": "^5.4.0"
+  }
+}

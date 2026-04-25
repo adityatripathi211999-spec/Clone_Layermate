@@ -1,0 +1,25 @@
+# Build output
+dist/
+*.tsbuildinfo
+
+# Dependencies
+node_modules/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Figma plugin local artefacts
+.figma-plugin-cache/
+
+# Misc
+coverage/
+.nyc_output/

@@ -1,0 +1,34 @@
+{
+  "name": "Layermate — AI Design Partner",
+  "id": "layermate.ai.design.partner",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "ui.html",
+  "editorType": ["figma", "figjam"],
+  "capabilities": ["inspect"],
+  "networkAccess": {
+    "allowedDomains": ["none"],
+    "reasoning": "Layermate runs fully offline in the MVP. Generation is performed locally inside the sandbox using deterministic templates and analyzers. Network access is intentionally disabled."
+  },
+  "permissions": ["currentuser"],
+  "documentAccess": "dynamic-page",
+  "menu": [
+    { "name": "Open Layermate", "command": "open" },
+    { "separator": true },
+    { "name": "Generate from selection", "command": "from-selection" },
+    { "name": "Generate all interaction states", "command": "all-states" },
+    { "name": "Generate variants from selection", "command": "variants" },
+    { "separator": true },
+    { "name": "Insert persona", "command": "persona" },
+    { "name": "Insert journey map", "command": "journey" },
+    { "name": "Insert KPI tree", "command": "kpi" },
+    { "name": "Convert PRD to mockups", "command": "prd" },
+    { "separator": true },
+    { "name": "Settings", "command": "settings" },
+    { "name": "Support", "command": "support" }
+  ],
+  "relaunchButtons": [
+    { "command": "open", "name": "Open in Layermate" },
+    { "command": "from-selection", "name": "Refine with Layermate" }
+  ]
+}

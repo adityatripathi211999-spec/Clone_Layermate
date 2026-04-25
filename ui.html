@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=420" />
+  <title>Layermate</title>
+  <link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Header bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div class="brand-name">Layermate</div>
+        <span class="plan-badge" id="planBadge" data-tier="free">Free</span>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab is-active" data-tab="chat" role="tab">Chat</button>
+        <button class="tab" data-tab="templates" role="tab">Templates</button>
+        <button class="tab" data-tab="history" role="tab">History</button>
+        <button class="tab" data-tab="settings" role="tab">Settings</button>
+        <button class="tab" data-tab="support" role="tab">Help</button>
+      </nav>
+    </header>
+
+    <!-- Selection / context strip -->
+    <section class="context-strip" id="contextStrip" hidden>
+      <div class="context-label">Selected</div>
+      <div class="context-chips" id="contextChips"></div>
+      <div class="context-actions">
+        <label class="toggle">
+          <input type="checkbox" id="useSelection" checked />
+          <span>Use as context</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Tab: Chat -->
+    <section class="tabpane is-active" data-tab="chat" id="tab-chat">
+      <div class="messages" id="messages" role="log" aria-live="polite">
+        <!-- empty state -->
+        <div class="empty-state" id="emptyState">
+          <div class="empty-title">Design with a partner</div>
+          <div class="empty-sub">Ask for a screen, a flow, a variant set, or research artifact. Layermate creates real, editable Figma layers.</div>
+          <div class="chips" id="promptChips"></div>
+          <div class="quick">
+            <div class="quick-title">Quick actions</div>
+            <div class="quick-grid">
+              <button class="quick-btn" data-quick="all-states">All interaction states</button>
+              <button class="quick-btn" data-quick="variants">6 variants from selection</button>
+              <button class="quick-btn" data-quick="persona">Insert a persona</button>
+              <button class="quick-btn" data-quick="journey">Insert a journey map</button>
+              <button class="quick-btn" data-quick="kpi">Insert a KPI tree</button>
+              <button class="quick-btn" data-quick="prd">Convert PRD →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="composer-modes" id="composerModes" role="tablist" aria-label="Prompt mode">
+          <button class="mode is-active" data-mode="create"   role="tab">Create</button>
+          <button class="mode" data-mode="modify"   role="tab">Modify</button>
+          <button class="mode" data-mode="extend"   role="tab">Extend</button>
+          <button class="mode" data-mode="analyze"  role="tab">Analyze</button>
+          <button class="mode" data-mode="structure" role="tab">Structure</button>
+          <button class="mode" data-mode="convert"  role="tab">Convert</button>
+        </div>
+        <div class="composer-row">
+          <textarea
+            id="composer"
+            class="composer-input"
+            rows="1"
+            placeholder="Describe what to design… e.g. 'Create a settings screen that matches the selection'"
+          ></textarea>
+          <button class="send-btn" id="sendBtn" type="button" aria-label="Send">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 8 14 2l-4 12-2-5-6-1z"/></svg>
+          </button>
+        </div>
+        <div class="composer-meta">
+          <button class="link-btn" id="cancelBtn" hidden>Cancel</button>
+          <button class="link-btn" id="clearBtn">Clear chat</button>
+          <span class="meta-sep">·</span>
+          <span class="usage" id="usage">0 / ∞ used this month</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Templates -->
+    <section class="tabpane" data-tab="templates" id="tab-templates">
+      <div class="search">
+        <input id="tplSearch" type="search" placeholder="Search templates…" />
+      </div>
+      <div class="filter-row" id="tplFilters"></div>
+      <div class="tpl-grid" id="tplGrid"></div>
+      <aside class="tpl-drawer" id="tplDrawer" hidden aria-modal="true">
+        <header class="drawer-head">
+          <button class="link-btn" id="drawerBack">← Back</button>
+          <button class="link-btn" id="drawerFav">☆ Favorite</button>
+        </header>
+        <div class="drawer-body" id="drawerBody"></div>
+        <footer class="drawer-foot">
+          <button class="ghost-btn" id="drawerCancel">Cancel</button>
+          <button class="primary-btn" id="drawerLaunch">Launch template</button>
+        </footer>
+      </aside>
+    </section>
+
+    <!-- Tab: History -->
+    <section class="tabpane" data-tab="history" id="tab-history">
+      <div class="hist-head">
+        <div class="hist-title">Recent prompts</div>
+        <button class="link-btn" id="histClear">Clear</button>
+      </div>
+      <div class="hist-list" id="histList"></div>
+    </section>
+
+    <!-- Tab: Settings -->
+    <section class="tabpane" data-tab="settings" id="tab-settings">
+      <div class="settings-card">
+        <h3>Account</h3>
+        <div class="kv"><span>Name</span><span id="setName">—</span></div>
+        <div class="kv"><span>Workspace</span><span id="setWorkspace">—</span></div>
+        <div class="kv"><span>File</span><span id="setFile">—</span></div>
+        <div class="kv"><span>Plan</span><span class="plan-badge" id="setPlan">Free</span></div>
+      </div>
+
+      <div class="settings-card">
+        <h3>Defaults</h3>
+        <label class="row">
+          <span>Default platform</span>
+          <select id="setPlatform">
+            <option value="desktop">Desktop</option>
+            <option value="mobile">Mobile</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Default density</span>
+          <select id="setDensity">
+            <option value="compact">Compact</option>
+            <option value="comfortable" selected>Comfortable</option>
+            <option value="spacious">Spacious</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Prefer auto layout</span>
+          <input type="checkbox" id="setAutoLayout" checked />
+        </label>
+        <label class="row">
+          <span>Style match by default</span>
+          <input type="checkbox" id="setStyleMatch" checked />
+        </label>
+        <label class="row">
+          <span>Reduce motion</span>
+          <input type="checkbox" id="setReduceMotion" />
+        </label>
+      </div>
+
+      <div class="settings-card">
+        <h3>Workspace</h3>
+        <label class="row">
+          <span>Share generated artifacts with workspace</span>
+          <input type="checkbox" id="setShare" />
+        </label>
+        <div class="hint">Sharing is a placeholder for Team & Enterprise plans. Free is fully usable on its own.</div>
+      </div>
+
+      <div class="settings-card">
+        <h3>Usage</h3>
+        <label class="row">
+          <span>Enforce monthly quota</span>
+          <input type="checkbox" id="setQuota" />
+        </label>
+        <div class="kv"><span>Messages this month</span><span id="useMessages">0</span></div>
+        <div class="kv"><span>Artifacts created</span><span id="useArtifacts">0</span></div>
+        <div class="kv"><span>Variants created</span><span id="useVariants">0</span></div>
+        <div class="hint">Quota is disabled by default. Turn it on to test capped behavior.</div>
+      </div>
+    </section>
+
+    <!-- Tab: Support / Help -->
+    <section class="tabpane" data-tab="support" id="tab-support">
+      <div class="settings-card">
+        <h3>How can we help?</h3>
+        <div class="support-tabs" id="supportTabs">
+          <button class="support-tab is-active" data-kind="bug">Bug</button>
+          <button class="support-tab" data-kind="feature">Feature</button>
+          <button class="support-tab" data-kind="billing">Billing</button>
+          <button class="support-tab" data-kind="contact">Contact</button>
+        </div>
+        <label class="row col">
+          <span>Subject</span>
+          <input id="ticketSubject" type="text" placeholder="Short summary…" />
+        </label>
+        <label class="row col">
+          <span>Details</span>
+          <textarea id="ticketBody" rows="4" placeholder="What's happening?"></textarea>
+        </label>
+        <label class="row col">
+          <span>Email (optional)</span>
+          <input id="ticketEmail" type="email" placeholder="you@example.com" />
+        </label>
+        <div class="row right">
+          <button class="primary-btn" id="ticketSubmit">Send to Layermate</button>
+        </div>
+      </div>
+      <div class="settings-card">
+        <h3>Help center</h3>
+        <p class="hint">Layermate runs locally inside Figma. Use this panel to report issues or request features. Your selection summary is attached to bug reports automatically.</p>
+        <ul class="hint-list">
+          <li>Try the prompt chips on the Chat tab.</li>
+          <li>Use the Templates tab for one-tap starts.</li>
+          <li>Hold a layer in selection to ground the prompt.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Toast region -->
+    <div class="toasts" id="toasts" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <script src="ui.js"></script>
+</body>
+</html>
