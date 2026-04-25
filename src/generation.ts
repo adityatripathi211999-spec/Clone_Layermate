@@ -44,13 +44,36 @@ export interface GenerateOutput {
   summary: string;
   status: ChatMessage["status"];
   notes: string[];
+  /** Which provider produced the plan ("local" when offline / on fallback). */
+  llmProviderUsed?: LLMProviderId;
+  /** True if the configured remote provider failed and we fell back to local. */
+  llmFellBack?: boolean;
 }
 
 export async function generate(input: GenerateInput): Promise<GenerateOutput> {
   const notes: string[] = [];
   const tpl = input.templateId ? templateById(input.templateId) : undefined;
   const promptText = tpl ? `${tpl.prompt}${input.prompt && input.prompt !== tpl.prompt ? "\n" + input.prompt : ""}` : input.prompt;
-  const intent = parseIntent(promptText);
+
+  // ─── Plan via LLM (with safe local fallback) ────────────────────────────
+  const llmCfg: LLMConfig = input.llm ?? { providerId: "local" };
+  const planResult = await makePlan({
+    prompt: promptText,
+    mode: input.mode,
+    templateId: input.templateId,
+    contextSummary: summarizeContextForLLM(input.ctx),
+    selectionSummary: summarizeSelectionForLLM(input.selection),
+  }, llmCfg);
+  const llmPlan: LLMPlan = planResult.plan;
+  const intent: ParsedIntent = llmPlan.intent;
+
+  if (planResult.fellBack && planResult.error) {
+    notes.push(`AI provider unavailable, used offline fallback (${planResult.error}).`);
+  }
+  if (Array.isArray(llmPlan.notes) && llmPlan.notes.length) {
+    notes.push(...llmPlan.notes);
+  }
+
   if (tpl) {
     if (!intent.variantCount && tpl.variantCount) intent.variantCount = tpl.variantCount;
     intent.artifactKind = tpl.artifactKind;
@@ -113,19 +136,24 @@ export async function generate(input: GenerateInput): Promise<GenerateOutput> {
       break;
     }
     case "variant-set": {
-      const count = clampVariantCount(input.plan, intent.variantCount ?? 6);
+      const count = clampVariantCount(input.plan, intent.variantCount ?? llmPlan.outline?.variants?.length ?? 6);
+      const labels = llmPlan.outline?.variants?.slice(0, count);
       created.push(await generateVariants({
         ctx: ctxBase, count,
         descriptor: intent.descriptor,
         seed: selection[0],
+        valueLabels: labels && labels.length === count ? labels : undefined,
       }));
       if (intent.variantCount && count !== intent.variantCount) notes.push(`Capped at ${count} variants for your plan.`);
       break;
     }
     case "state-set": {
+      const stateList = (intent.states && intent.states.length)
+        ? intent.states
+        : (llmPlan.outline?.states && llmPlan.outline.states.length ? llmPlan.outline.states : []);
       created.push(await generateStateSet({
         ctx: ctxBase,
-        states: intent.states ?? [],
+        states: stateList,
         seedDescriptor: intent.descriptor,
         seed: selection[0],
       }));
@@ -196,8 +224,14 @@ export async function generate(input: GenerateInput): Promise<GenerateOutput> {
     figma.viewport.scrollAndZoomIntoView(created);
   }
 
-  const summary = `${summarizeIntent(intent)} → ${created.length} artifact${created.length === 1 ? "" : "s"}.`;
-  return { intent, template: tpl, artifacts, summary, status: "ok", notes };
+  const provider = planResult.usedProviderId;
+  const providerNote = provider !== "local" ? ` (planned via ${provider})` : "";
+  const summary = `${summarizeIntent(intent)} → ${created.length} artifact${created.length === 1 ? "" : "s"}${providerNote}.`;
+  return {
+    intent, template: tpl, artifacts, summary, status: "ok", notes,
+    llmProviderUsed: provider,
+    llmFellBack: planResult.fellBack,
+  };
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────────
@@ -242,4 +276,28 @@ function describeContext(ctx: DesignContext, selection: SceneNode[]): string {
 export function deriveContext(selection: ReadonlyArray<SceneNode>, fallback: DesignContext): DesignContext {
   if (!selection.length) return fallback;
   return analyzeNodes(selection);
+}
+
+// Compact, tokens-friendly summary the LLM can ground on. Keep this terse —
+// most of these calls are billed per token, and the renderer only needs the
+// LLM to pick a kind / outline, not to repeat the design system back.
+function summarizeContextForLLM(ctx: DesignContext): string {
+  const palette = ctx.palette.slice(0, 5).map((c) => `${c.role ?? "?"}:${c.hex}`).join(",");
+  const display = ctx.typography.find((t) => t.role === "display");
+  const body = ctx.typography.find((t) => t.role === "body");
+  const type = [display, body].filter(Boolean).map((t) => `${t!.family} ${t!.weight} ${Math.round(t!.size)}`).join(" / ");
+  return [
+    `palette=${palette}`,
+    `type=${type || "?"}`,
+    `spacing=${ctx.spacing.slice(0, 6).join("/")}`,
+    `radius=${ctx.cornerRadius.slice(0, 4).join("/")}`,
+    `density=${ctx.density}`,
+    `dark=${ctx.isDark}`,
+    `naming=${ctx.namingStyle}`,
+  ].join("; ");
+}
+
+function summarizeSelectionForLLM(selection: ReadonlyArray<SceneNode>): string {
+  if (!selection.length) return "(empty)";
+  return selection.slice(0, 6).map((n) => `${n.type}:${n.name}`).join(", ");
 }
